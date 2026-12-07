@@ -5,6 +5,27 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.6.0] - 2026-12-07
+
+### Alterado
+
+- **Interface modernizada no padrão do importador NetBox** (somente visual,
+  sem mudança de comportamento): login em duas colunas com painel de marca,
+  casca com barra lateral + cabeçalho após o login (Visão geral, Importação,
+  Configurações), cartões com cabeçalho de seção, indicador de etapas,
+  etiquetas de estado na revisão, busca na tabela e temas escuro/claro
+  com alternador no cabeçalho e na página de Configurações.
+- **Paleta nas cores do Zabbix** (somente visual): acento vermelho da marca
+  (`#CC0000` no claro, clareado no escuro para manter contraste) no lugar do
+  azul, e superfícies em cinza neutro no lugar do grafite azulado.
+- **Cartão de login flexível** (somente visual): tinha largura fixa de 420px e
+  estourava a tela estreita, cortando a URL do servidor (a rolagem do
+  formulário é só vertical). Agora encolhe até 280px. Título e URL viraram
+  dois rótulos empilhados em vez de um só com `<br>`, e a URL vive em linha
+  única com reticências no meio (embrulhar não funcionava: o layout ignora
+  altura-pela-largura nesse aninhamento e a segunda linha era esmagada,
+  inclusive em 150% de escala). O endereço completo vai no tooltip.
+
 ## [1.5.0] - 2026-10-05
 
 ### Alterado
@@ -118,6 +139,7 @@ e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   Setup), com opção portátil.
 - Suíte de 102 testes com `unittest` (apenas stdlib), sem rede.
 
+[1.6.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.0.1...v1.5.0
 [1.0.1]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/releases/tag/v1.0.0
