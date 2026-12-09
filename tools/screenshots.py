@@ -1,8 +1,8 @@
 """Utilitario de desenvolvimento: gera screenshots reais do app sem abrir janela.
 
 Roda a interface com `QT_QPA_PLATFORM=offscreen`, reproduzindo a configuracao do
-`app/main.py` (tema Fusion, fonte da marca e paleta clara) e salva PNGs prontos
-para o README em `docs/screenshots/`.
+`app/main.py` (tema Fusion, fonte da marca e o tema padrao, escuro) e salva PNGs
+prontos para o README em `docs/screenshots/`.
 
 Como rodar:
 
@@ -37,12 +37,14 @@ from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import app.main as main_mod  # noqa: E402
+from app import theme as theme_mod  # noqa: E402
 from app.main_window import MainWindow  # noqa: E402
+from app.shell import IMPORT_PAGE  # noqa: E402
 
 OUT_DIR = ROOT / "docs" / "screenshots"
 
-# Endereco ficticio do Zabbix. Nao aparece na tela de login, mas mantem a janela
-# coerente caso algum estado futuro exiba a URL.
+# Endereco ficticio do Zabbix. Aparece no cartao da tela de login e nos dados
+# da sessao: ficticio de proposito para nenhum host real vazar para o README.
 FICTITIOUS_URL = "https://zabbix.exemplo.local"
 
 # Listas do servidor, inventadas: nenhum grupo, template ou proxy real.
@@ -86,7 +88,9 @@ def clear_toasts(window: MainWindow, app: QApplication) -> None:
 
 def capture(window: MainWindow, filename: str, app: QApplication) -> None:
     """Exibe a janela, aguarda o layout e salva o PNG em docs/screenshots/."""
-    window.resize(1240, 900)
+    # 1440px: largura real de desktop; a tabela do preview divide o espaco
+    # (Stretch) e em 1240px as colunas saiam espremidas.
+    window.resize(1440, 900)
     window.show()
     settle(app, 0.5)
 
@@ -101,13 +105,13 @@ def capture(window: MainWindow, filename: str, app: QApplication) -> None:
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
 
-    # Mesma configuracao do app/main.py: Fusion, fonte da marca, paleta e QSS.
+    # Mesma configuracao do app/main.py: Fusion, fonte da marca e o tema
+    # padrao (escuro) - o README mostra a primeira impressao do app.
     app.setApplicationName("Importador Zabbix")
     app.setStyle("Fusion")
     family = main_mod.load_brand_fonts()
     app.setFont(QFont(family, 10))
-    app.setPalette(main_mod.build_light_palette())
-    app.setStyleSheet(main_mod.APP_STYLE.replace("__UI_FONT__", family))
+    theme_mod.apply(app, family, "dark")
 
     icon = main_mod.app_icon()
     if not icon.isNull():
@@ -123,6 +127,7 @@ def main() -> int:
         try:
             window = MainWindow()
             window._url = FICTITIOUS_URL
+            window._login_page.set_server(FICTITIOUS_URL)
 
             # 1) Login: estado inicial, usuario e senha em branco.
             capture(window, "login.png", app)
@@ -138,13 +143,20 @@ def main() -> int:
             window._load_file(csv_path)
             settle(app, 0.4)
             clear_toasts(window, app)
+            # O preview mora na pagina de Importacao; sem navegar, o print
+            # sairia no painel (era pagina unica antes do refactor).
+            window._shell.set_page(IMPORT_PAGE)
+            settle(app, 0.4)
             capture(window, "planilha.png", app)
 
             # 3) Importacao em andamento: barra de progresso e botao de cancelar
-            # visiveis, com o aviso do resumo em andamento no canto.
+            # visiveis, com o aviso do resumo em andamento no canto. Rola ate
+            # o fim porque a barra mora na secao "Envio", fora da dobra.
             window._set_importing_state(True)
             window._on_progress(3, 6, "CAM-CORREDOR-FUNDO", "criando")
             window._notify("Importando 6 cameras...", "info", duration_ms=8000)
+            barra = window._shell.import_page.scroll.verticalScrollBar()
+            barra.setValue(barra.maximum())
             settle(app, 0.5)
             capture(window, "importacao.png", app)
         finally:
