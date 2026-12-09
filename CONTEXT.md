@@ -1,12 +1,13 @@
 # CONTEXT.md
 
-Ultima atualizacao: migracao para API JSON-RPC, v1.5.0.
+Ultima atualizacao: migracao da interface para pywebview, v1.7.0.
 
 ## O que e
 
 App desktop que importa, em lote, hosts de camera de CFTV para o Zabbix 6.4 a
 partir de uma planilha `.xlsx` ou `.csv`. Usado por quem administra os cameras e
-precisa criar os hosts no Zabbix sem digitar um por um. A interface e PySide6 e o
+precisa criar os hosts no Zabbix sem digitar um por um. A interface e pywebview
+(frontend HTML/CSS/JS local sobre o WebView2) e o
 transporte e a API JSON-RPC do Zabbix (`api_jsonrpc.php`).
 
 O app e o unico ponto de entrada do projeto. Nao existe linha de comando.
@@ -16,18 +17,21 @@ O app e o unico ponto de entrada do projeto. Nao existe linha de comando.
 - `zabbix_importer.py` - core. Cliente da API, dataclasses
   (`CameraRecord`, `ImportOptions`, `ZabbixApiError`), funcoes puras de
   normalizacao e montagem do host, classificacao de erro e escrita de relatorios.
-- `app/main.py` - entrada do app (`python -m app.main`), fonte, paleta, folha de
-  estilo, `app_error.log` e `excepthook`.
-- `app/main_window.py` - janela principal: login, escolha da planilha, opcoes de
-  criacao, preview, importacao.
-- `app/session.py` - `SessionWorker`, dono da sessao do Zabbix, roda em `QThread`.
+- `app/web_main.py` - entrada do app (`python -m app.web_main`): servidor HTTP
+  local efemero + janela pywebview sobre `app/web/`.
+- `app/web_bridge.py` - ponte JS<->Python (`Api` exposta ao JS) e `WebSession`,
+  dono da sessao do Zabbix em threads; eventos voltam via `App.emit`.
+- `app/web/` - frontend (HTML/CSS/JS puro, sem build): login, casca,
+  importacao, toasts e temas, com os tokens de `app/ui/tokens.py` (Qt removido)
+  traduzidos para variaveis CSS.
 - `app/spreadsheet.py` - leitura/validacao da planilha e geracao do modelo.
 - `app/paths.py` - caminhos no codigo-fonte e no `.exe`.
-- `app/toast.py` - notificacoes.
+- `app/preferences.py` - tema lembrado entre execucoes (`ui_preferences.json`).
 - `consolidate.py` - resumo de varios relatorios JSON.
 
 O core e importado pela UI como `import zabbix_importer as core`. `ImportOptions`
-mora no core; `app/session.py` reexporta (`ImportOptions = core.ImportOptions`).
+mora no core; a ponte (`app/web_bridge.py`) monta a instancia a partir das
+opcoes vindas do JS.
 
 ## Decisoes de arquitetura
 
@@ -95,15 +99,18 @@ deliberadas:
 `https://howbe.clouditservice.com.br/api_jsonrpc.php` (retorna `6.4.21`); o
 caminho `/zabbix/api_jsonrpc.php` responde **404**. O Zabbix esta instalado na
 raiz, sem subdiretorio, mesmo com o frontend em `/zabbix.php?action=...`. Duas
-coisas decorrem disso: `DEFAULT_URL` em `app/main_window.py` e a raiz (nao
+coisas decorrem disso: `DEFAULT_URL` em `app/web_bridge.py` e a raiz (nao
 `http://localhost/zabbix`, que nunca funcionou aqui - nada escuta em
 `localhost:80`, e o login falhava com `WinError 10061` antes de qualquer
 chamada de API), e ao depurar URL de Zabbix a resposta 404 em `/zabbix/...`
 significa endereco errado, nao API fora do ar.
 
-**Importacao em thread dedicada.** `SessionWorker` vive em uma `QThread` e emite
-sinais para a UI, para uma importacao longa nao travar a interface. O cancelamento
-e por flag, checada entre linhas.
+**Importacao em thread dedicada.** A `WebSession` roda login, listagens e
+importacao em threads proprias e empurra resultados como eventos
+(`window.App.emit`) para o JS, para uma importacao longa nao travar a
+interface. O cancelamento e por flag, checada entre linhas. Eventos
+emitidos antes de o JS chamar `api.ready()` ficam enfileirados no
+`EventSink` e descarregam na abertura.
 
 **Prefixo de relatorio `zabbix-import-`.** `REPORT_PREFIX` no core. O
 `consolidate.py` le tambem o prefixo legado `zabbix-web-import-` para o
@@ -115,7 +122,7 @@ historico anterior a migracao continuar contando.
   o token CSRF do frontend web. Nao reintroduzir: o transporte agora e JSON-RPC.
 - **Ao editar o `.spec`, nao excluir modulos stdlib usados por dependencias.**
   `email` (requests/urllib3) e `xml` (openpyxl) ja quebraram o executavel quando
-  foram excluidos. As exclusoes seguras sao modulos Qt grandes que o app nao usa.
+  foram excluidos. Sem Qt: o `.exe` usa o WebView2 do Windows e fica em ~14 MB.
 - **O `.spec` aponta para `run_app.py`** e declara `zabbix_importer` em
   `hiddenimports` (o app importa o core da raiz do projeto).
 - **`app/paths.py` decide onde gravar** testando escrita de verdade, porque
@@ -138,7 +145,7 @@ python -m unittest discover -s tests -v
 App:
 
 ```powershell
-python -m app.main
+python -m app.web_main
 ```
 
 ou `pythonw run_app.py` (producao, sem console).
@@ -153,7 +160,7 @@ Executavel:
 
 ```powershell
 pip install "pyinstaller>=6,<7"
-python -m PyInstaller --clean --noconfirm ImportadorCameras.spec
+python -m PyInstaller --clean --noconfirm ImportadorZabbix.spec
 ```
 
 Instalador (Inno Setup 6):
@@ -164,6 +171,8 @@ Instalador (Inno Setup 6):
 
 ## Versao
 
-Versao em dois lugares, que precisam andar juntas: `version_info.txt`
-(metadados do `.exe`) e `AppVersion` em `instalador.iss`. O `AppId` do instalador
-nao muda entre versoes - e ele que permite atualizar por cima e desinstalar.
+Versao em tres lugares, que precisam andar juntas: `version_info.txt`
+(metadados do `.exe`), `AppVersion` em `instalador.iss` e `APP_VERSION` em
+`app/web_bridge.py` (a versao exibida na barra lateral). O `AppId` do
+instalador nao muda entre versoes - e ele que permite atualizar por cima e
+desinstalar.

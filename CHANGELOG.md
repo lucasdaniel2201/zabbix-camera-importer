@@ -5,6 +5,23 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.7.0] - 2026-12-09
+
+### Alterado
+
+- **Interface migrada de PySide6 para pywebview** (frontend HTML/CSS/JS em
+  `app/web/`, ponte Python em `app/web_bridge.py`): mesmo visual, telas e
+  fluxo, com janela nativa sobre o WebView2 do Windows e executavel de
+  ~14 MB (contra ~60-100 MB com o Qt embutido). O nucleo
+  (`zabbix_importer.py`, planilha, sessao e relatorios) nao muda.
+
+### Removido
+
+- **PySide6 e todo o codigo Qt** (`app/ui/`, `app/pages/`, `shell`, `theme`,
+  `toast`, `main_window`, `session`, `loading`): a sessao em thread e os
+  sinais viraram `threading` + eventos `window.App.emit` sobre a mesma
+  logica. Requer o runtime WebView2 (pre-instalado no Windows 10/11).
+
 ## [1.6.0] - 2026-12-07
 
 ### Alterado
@@ -139,6 +156,7 @@ e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   Setup), com opção portátil.
 - Suíte de 102 testes com `unittest` (apenas stdlib), sem rede.
 
+[1.7.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.0.1...v1.5.0
 [1.0.1]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.0.0...v1.0.1

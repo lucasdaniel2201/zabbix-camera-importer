@@ -1,173 +1,183 @@
-"""Utilitario de desenvolvimento: gera screenshots reais do app sem abrir janela.
+"""Utilitario de desenvolvimento: gera screenshots do app web sem clique manual.
 
-Roda a interface com `QT_QPA_PLATFORM=offscreen`, reproduzindo a configuracao do
-`app/main.py` (tema Fusion, fonte da marca e o tema padrao, escuro) e salva PNGs
-prontos para o README em `docs/screenshots/`.
+Roda a interface pywebview (app/web_main via web_bridge) com servidor
+ficticio, reproduz os estados das telas via eventos do App e captura a
+janela com PrintWindow (funciona mesmo com outra janela por cima).
+Saida: docs/screenshots/{login,planilha,importacao}.png.
 
-Como rodar:
-
-    python tools/screenshots.py
-
-E um utilitario de desenvolvimento, nao um teste: instancia a `MainWindow` de
-verdade e simula a sessao com dados inteiramente ficticios (nenhum host, IP ou
-nome de cliente real). Os PNGs sao sobrescritos a cada execucao.
-
-Atencao: `import app.main` instala um `sys.excepthook` global (efeito colateral
-do modulo, usado para exibir erros mesmo rodando sem console). Aqui isso e
-aceitavel e inofensivo para o proposito do script.
+Uso: python tools/screenshots.py   (requer pywebview instalado)
 """
 
 from __future__ import annotations
 
+import functools
 import os
+import subprocess
 import sys
-import tempfile
+import threading
 import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-
-# Precisa vir ANTES de qualquer import do PySide6: o Qt decide a plataforma de
-# janela na inicializacao, e o offscreen garante que nada apareca na tela.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from PySide6.QtGui import QFont  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+import webview  # noqa: E402
 
-import app.main as main_mod  # noqa: E402
-from app import theme as theme_mod  # noqa: E402
-from app.main_window import MainWindow  # noqa: E402
-from app.shell import IMPORT_PAGE  # noqa: E402
+from app.web_bridge import Api, EventSink, WebSession, web_root  # noqa: E402
 
+FICTITIOUS_URL = "https://zabbix.exemplo.local"
+WINDOW_TITLE = "Importador Zabbix (screenshots)"
 OUT_DIR = ROOT / "docs" / "screenshots"
 
-# Endereco ficticio do Zabbix. Aparece no cartao da tela de login e nos dados
-# da sessao: ficticio de proposito para nenhum host real vazar para o README.
-FICTITIOUS_URL = "https://zabbix.exemplo.local"
 
-# Listas do servidor, inventadas: nenhum grupo, template ou proxy real.
-GRUPOS = [("10", "CFTV - Matriz"), ("11", "CFTV - Filiais")]
-PROXIES = [("20", "Proxy - Unidade SP"), ("21", "Proxy - Unidade RJ")]
-TEMPLATES = [("30", "Template ICMP Ping"), ("31", "Template Module Generic")]
+class _Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):  # noqa: A002
+        pass
 
-# Planilha ficticia no formato que o app gera (rotulos em portugues). Todas as
-# linhas sao validas de proposito: o preview aparece com o botao de importar
-# liberado, que e o estado que interessa mostrar no README.
-PLANILHA_FICTICIA = """\
-Nome do host,IP,Fabricante,Modelo,Firmware,Endereço MAC,Unidade,Etiqueta,Descrição
-CAM-ENTRADA-PRINCIPAL,10.0.0.10,Hikvision,DS-2CD2043G2-I,V5.7.5,AA-BB-CC-00-00-01,AME-STP2,site:MATRIZ,Camera do portao principal
-CAM-ESTACIONAMENTO,10.0.0.11,Dahua,IPC-HFW1234E-Z,V2.800.0,AA-BB-CC-00-00-02,AME-STP2,site:MATRIZ,Camera do estacionamento
-CAM-CORREDOR-FUNDO,10.0.0.12,Dahua,IPC-HFW1234E-Z,V2.800.0,AA-BB-CC-00-00-03,AME-STP2,site:MATRIZ,Corredor de fundo
-CAM-PORTARIA-SERVICOS,10.0.0.13,Hikvision,DS-2CD2143G2-I,V5.7.5,AA-BB-CC-00-00-04,AME-STP2,site:MATRIZ,Portaria de servicos
-CAM-RECEPCAO,10.0.0.14,Hikvision,DS-2CD2043G2-I,V5.7.5,AA-BB-CC-00-00-05,AME-STP2,site:MATRIZ,Recepcao
-CAM-DOCA-01,10.0.0.15,Intelbras,VIP-1230-B,V1.0.0,AA-BB-CC-00-00-06,CD-LOG,site:CD,Doca de carga 1
+
+def capture_png(window_title: str, out_path: Path) -> None:
+    """Captura a janela pelo titulo via PrintWindow (PowerShell/.NET)."""
+    script = r"""
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class PW {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+}
+"@
+# Sem isto o PowerShell e virtualizado (125%): as retangulos voltam logicos
+# e o bitmap fisico sai cortado na direita.
+[PW]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
+Add-Type -AssemblyName System.Drawing
+$p = Get-Process | Where-Object { $_.MainWindowTitle -eq $env:SCREENSHOT_TITLE } | Select-Object -First 1
+if (-not $p) { throw "janela nao encontrada: $env:SCREENSHOT_TITLE" }
+$wr = New-Object PW+RECT; [PW]::GetWindowRect($p.MainWindowHandle, [ref]$wr) | Out-Null
+$cr = New-Object PW+RECT; [PW]::GetClientRect($p.MainWindowHandle, [ref]$cr) | Out-Null
+$pt = New-Object PW+POINT; [PW]::ClientToScreen($p.MainWindowHandle, [ref]$pt) | Out-Null
+$ww = $wr.Right - $wr.Left; $wh = $wr.Bottom - $wr.Top
+$src = New-Object System.Drawing.Bitmap $ww, $wh
+$g = [System.Drawing.Graphics]::FromImage($src)
+$hdc = $g.GetHdc(); [PW]::PrintWindow($p.MainWindowHandle, $hdc, 2) | Out-Null
+$g.ReleaseHdc($hdc); $g.Dispose()
+$ox = $pt.X - $wr.Left; $oy = $pt.Y - $wr.Top
+$cw = $cr.Right - $cr.Left; $ch = $cr.Bottom - $cr.Top
+$tw = [int]$env:SCREENSHOT_W; $th = [int]$env:SCREENSHOT_H
+$dst = New-Object System.Drawing.Bitmap $tw, $th
+$g2 = [System.Drawing.Graphics]::FromImage($dst)
+$g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g2.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$g2.DrawImage($src, (New-Object System.Drawing.Rectangle 0, 0, $tw, $th), (New-Object System.Drawing.Rectangle $ox, $oy, $cw, $ch), [System.Drawing.GraphicsUnit]::Pixel)
+$g2.Dispose(); $src.Dispose()
+$dst.Save($env:SCREENSHOT_PATH, [System.Drawing.Imaging.ImageFormat]::Png)
+$dst.Dispose()
 """
+    env = dict(os.environ)
+    env["SCREENSHOT_TITLE"] = window_title
+    env["SCREENSHOT_PATH"] = str(out_path)
+    env["SCREENSHOT_W"] = "1440"
+    env["SCREENSHOT_H"] = "900"
+    # Via -File (nao -Command): here-string multilinha pela linha de comando
+    # faz o PowerShell esperar continuacao e travar.
+    script_path = out_path.parent / "_capture_window.ps1"
+    script_path.write_text(script, encoding="utf-8")
+    try:
+        subprocess.run(
+            ["powershell", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+            env=env, check=True, capture_output=True, text=True, timeout=60,
+        )
+    finally:
+        script_path.unlink(missing_ok=True)
+    print(f"Gerado: {out_path} ({out_path.stat().st_size // 1024} KB)", flush=True)
 
 
-def settle(app: QApplication, seconds: float = 0.5) -> None:
-    """Processa eventos por alguns instantes para layout e animacoes assentarem.
+def rodar(window: webview.Window) -> None:
+    def ev(script: str) -> None:
+        window.evaluate_js(script)
 
-    O `window.grab()` de uma janela recem-exibida pode sair em branco; chamar
-    `processEvents()` em loop (em vez de uma unica vez) deixa o Qt desenhar e
-    concluir as animacoes de entrada dos avisos.
-    """
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
+    time.sleep(1.2)
+    try:
+        # pywebview dimensiona em pixels logicos (CSS): 1454x937 externos
+        # dao ~1440x900 de cliente em qualquer escala de exibicao.
+        window.resize(1454, 937)
+        time.sleep(1.0)
+        print("capturando login...", flush=True)
+        capture_png(WINDOW_TITLE, OUT_DIR / "login.png")
+        print("login capturado", flush=True)
 
+        ev(
+            "window.App.emit('session:connected', {username: 'analista.exemplo'});"
+            "window.App.emit('session:state', {connected: true, "
+            "username: 'analista.exemplo', serverUrl: "
+            + repr(FICTITIOUS_URL)
+            + ", port: '10051', proxyName: '', version: '?'});"
+            "document.querySelector('.nav-item[data-page=\"import\"]').click();"
+        )
+        time.sleep(0.8)
+        print("capturando planilha...", flush=True)
+        capture_png(WINDOW_TITLE, OUT_DIR / "planilha.png")
+        print("planilha capturada", flush=True)
 
-def clear_toasts(window: MainWindow, app: QApplication) -> None:
-    """Remove os avisos da tela para o print sair limpo."""
-    for item in list(window._toast._items):
-        item.close_now()
-    app.processEvents()
-
-
-def capture(window: MainWindow, filename: str, app: QApplication) -> None:
-    """Exibe a janela, aguarda o layout e salva o PNG em docs/screenshots/."""
-    # 1440px: largura real de desktop; a tabela do preview divide o espaco
-    # (Stretch) e em 1240px as colunas saiam espremidas.
-    window.resize(1440, 900)
-    window.show()
-    settle(app, 0.5)
-
-    pixmap = window.grab()
-    destino = OUT_DIR / filename
-    if not pixmap.save(str(destino), "PNG"):
-        raise RuntimeError(f"Nao consegui gravar o screenshot: {destino}")
-
-    print(f"Gerado: {destino} ({pixmap.width()}x{pixmap.height()})")
+        ev(
+            "window.App.toast('Importando 6 cameras...', 'info', 8000);"
+            "window.App.emit('import:progress', "
+            "{index: 3, total: 6, host: 'CAM-CORREDOR-FUNDO', status: 'creating'});"
+            "var p = document.querySelector('section[data-page=\"import\"]');"
+            "p.scrollTop = p.scrollHeight;"
+        )
+        time.sleep(0.5)
+        ev(
+            "var p2 = document.querySelector('section[data-page=\"import\"]');"
+            "p2.scrollTop = p2.scrollHeight;"
+        )
+        time.sleep(0.5)
+        print("capturando importacao...", flush=True)
+        capture_png(WINDOW_TITLE, OUT_DIR / "importacao.png")
+        print("importacao capturada", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print("ERRO screenshots:", repr(exc), flush=True)
+    finally:
+        window.destroy()
 
 
 def main() -> int:
-    app = QApplication.instance() or QApplication(sys.argv)
-
-    # Mesma configuracao do app/main.py: Fusion, fonte da marca e o tema
-    # padrao (escuro) - o README mostra a primeira impressao do app.
-    app.setApplicationName("Importador Zabbix")
-    app.setStyle("Fusion")
-    family = main_mod.load_brand_fonts()
-    app.setFont(QFont(family, 10))
-    theme_mod.apply(app, family, "dark")
-
-    icon = main_mod.app_icon()
-    if not icon.isNull():
-        app.setWindowIcon(icon)
-
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    root = web_root()
+    files = ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(root))
+    )
+    threading.Thread(target=files.serve_forever, daemon=True).start()
 
-    window: MainWindow | None = None
-    with tempfile.TemporaryDirectory() as tmp:
-        csv_path = Path(tmp) / "cameras_exemplo.csv"
-        csv_path.write_text(PLANILHA_FICTICIA, encoding="utf-8")
-
-        try:
-            window = MainWindow()
-            window._url = FICTITIOUS_URL
-            window._login_page.set_server(FICTITIOUS_URL)
-
-            # 1) Login: estado inicial, usuario e senha em branco.
-            capture(window, "login.png", app)
-
-            # 2) Planilha carregada: sessao conectada, listas do servidor
-            # preenchidas, um grupo e um template marcados e o preview validado.
-            window._on_connected("analista.exemplo")
-            window._on_options_ready(GRUPOS, PROXIES, TEMPLATES)
-            window.group_combo.set_items(GRUPOS, [GRUPOS[0][0]], select_first_if_empty=False)
-            window.template_combo.set_items(
-                TEMPLATES, [TEMPLATES[0][0]], select_first_if_empty=False
-            )
-            window._load_file(csv_path)
-            settle(app, 0.4)
-            clear_toasts(window, app)
-            # O preview mora na pagina de Importacao; sem navegar, o print
-            # sairia no painel (era pagina unica antes do refactor).
-            window._shell.set_page(IMPORT_PAGE)
-            settle(app, 0.4)
-            capture(window, "planilha.png", app)
-
-            # 3) Importacao em andamento: barra de progresso e botao de cancelar
-            # visiveis, com o aviso do resumo em andamento no canto. Rola ate
-            # o fim porque a barra mora na secao "Envio", fora da dobra.
-            window._set_importing_state(True)
-            window._on_progress(3, 6, "CAM-CORREDOR-FUNDO", "criando")
-            window._notify("Importando 6 cameras...", "info", duration_ms=8000)
-            barra = window._shell.import_page.scroll.verticalScrollBar()
-            barra.setValue(barra.maximum())
-            settle(app, 0.5)
-            capture(window, "importacao.png", app)
-        finally:
-            if window is not None:
-                # Volta ao estado ocioso antes de fechar: com `_importing` ligado
-                # o `closeEvent` abriria um QMessageBox modal de confirmacao, que
-                # nunca seria respondido no modo offscreen.
-                window._set_importing_state(False)
-                window.close()
-                app.processEvents()
-
+    sink = EventSink()
+    session = WebSession(sink)
+    session._url = FICTITIOUS_URL
+    api = Api(session, sink)
+    window = webview.create_window(
+        WINDOW_TITLE,
+        url=f"http://127.0.0.1:{files.server_address[1]}/app/web/index.html",
+        js_api=api,
+        width=1440,
+        height=900,
+        x=0,
+        y=0,
+    )
+    api.window = window
+    sink.set_window(window)
+    window.events.loaded += lambda: threading.Thread(
+        target=rodar, args=(window,), daemon=True
+    ).start()
+    try:
+        webview.start(debug=False)
+    finally:
+        session.begin_shutdown()
+        files.shutdown()
     return 0
 
 

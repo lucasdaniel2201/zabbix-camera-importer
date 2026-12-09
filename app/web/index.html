@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importador de Câmeras - Zabbix</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Icones: traco unico 1.7px em grade 24x24, mesma familia dos desenhos
+       em app/ui/icons.py. `currentColor` deixa o tema (e o estado ativo)
+       pintar o icone em CSS, sem gerar variante por cor. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect>
+        <rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect>
+        <rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect>
+        <rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect>
+      </symbol>
+      <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5v10.5"></path>
+        <path d="m8 10.5 4 4 4-4"></path>
+        <path d="M4 16v4h16v-4"></path>
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 6.5h16M4 12h16M4 17.5h16"></path>
+        <circle cx="9" cy="6.5" r="2.2" fill="currentColor" stroke="none"></circle>
+        <circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"></circle>
+        <circle cx="8" cy="17.5" r="2.2" fill="currentColor" stroke="none"></circle>
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19.6 12A7.6 7.6 0 1 1 12 4.4c2.6 0 4.9 1.3 6.3 3.3"></path>
+        <path d="m18.6 3.6 0 4.9h-4.9"></path>
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"></path>
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.6 14.5A8.2 8.2 0 1 1 9.5 3.4a6.6 6.6 0 0 0 11.1 11.1Z"></path>
+      </symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 4H5v16h5"></path>
+        <path d="M9 12h11"></path>
+        <path d="m16 8 4 4-4 4"></path>
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6l8-3Z"></path>
+      </symbol>
+      <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="6.5" rx="2"></rect>
+        <rect x="3.5" y="13" width="17" height="6.5" rx="2"></rect>
+        <circle cx="7.8" cy="7.8" r="0.8" fill="currentColor" stroke="none"></circle>
+        <circle cx="7.8" cy="16.3" r="0.8" fill="currentColor" stroke="none"></circle>
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.5"></circle>
+        <path d="M12 7.5V12l3.5 2"></path>
+      </symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 12c3.5-5.5 16-5.5 19 0-3 5.5-15.5 5.5-19 0Z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5v11.5"></path>
+        <path d="m7.5 10.5 4.5 4.5 4.5-4.5"></path>
+        <path d="M4.5 20h15"></path>
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3.5h8l4.5 4.5v12.5H6v-17Z"></path>
+        <path d="M14 3.5V8h4.5"></path>
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.5"></circle>
+        <path d="M12 11v6"></path>
+        <circle cx="12" cy="7.9" r="0.9" fill="currentColor" stroke="none"></circle>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="10" r="6"></circle>
+        <path d="m15 15 5 5"></path>
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5h6.5l2 2.5H21v10H3v-12.5Z"></path>
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 6l12 12M18 6 6 18"></path>
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6"></path>
+      </symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.5 12c3.5-5.5 16-5.5 19 0-3 5.5-15.5 5.5-19 0Z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M4 20 20 4"></path>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Tela de login (Etapa 2): marca a esquerda, formulario a direita.
+       Mesmo fluxo do Qt: login -> (carregando) -> casca. -->
+  <section class="login-screen" id="screen-login" aria-label="Acesse sua conta">
+    <div class="login-brand">
+      <div class="brand">
+        <img class="brand-logo" src="../assets/app_icon.png" alt="" width="36" height="36">
+        <span class="feature-title">Importador Zabbix</span>
+      </div>
+
+      <div class="login-brand-spacer"></div>
+
+      <h2 class="login-brand-title">As câmeras do parque<br>documentadas no Zabbix.</h2>
+      <p class="login-brand-tagline">Valide a planilha inteira, veja o que será criado e só então envie. Sem digitação manual e sem duplicar host.</p>
+
+      <ul class="login-features">
+        <li class="login-feature">
+          <svg class="icon feature-icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+          <div>
+            <span class="feature-title">Sessão segura no Zabbix</span>
+            <span class="feature-text">Login pela API oficial; a sessão é encerrada ao sair.</span>
+          </div>
+        </li>
+        <li class="login-feature">
+          <svg class="icon feature-icon" aria-hidden="true"><use href="#i-import"></use></svg>
+          <div>
+            <span class="feature-title">Prévia antes de enviar</span>
+            <span class="feature-text">Cada linha da planilha aparece validada antes de qualquer escrita.</span>
+          </div>
+        </li>
+        <li class="login-feature">
+          <svg class="icon feature-icon" aria-hidden="true"><use href="#i-history"></use></svg>
+          <div>
+            <span class="feature-title">Relatório de cada execução</span>
+            <span class="feature-text">Log, JSON e CSV com o resultado host a host.</span>
+          </div>
+        </li>
+      </ul>
+
+      <div class="login-brand-spacer"></div>
+      <span class="login-footer">Importador de Câmeras para o Zabbix</span>
+    </div>
+
+    <div class="login-form-area">
+      <form class="auth-card" id="login-form" novalidate>
+        <h1 class="auth-title">Acesse sua conta</h1>
+        <p class="auth-subtitle">Entre com seu usuário do Zabbix para começar.</p>
+
+        <div class="server-card" id="server-card">
+          <svg class="icon server-icon" aria-hidden="true"><use href="#i-server"></use></svg>
+          <div class="server-texts">
+            <span class="server-title">SERVIDOR</span>
+            <span class="server-url" id="server-url" title="">—</span>
+          </div>
+        </div>
+
+        <label class="field-label" for="username-input">USUÁRIO</label>
+        <input class="field-input" id="username-input" name="username" type="text"
+               placeholder="ex.: seu.usuario" autocomplete="username" aria-label="Usuário">
+
+        <label class="field-label" for="password-input">SENHA</label>
+        <div class="password-wrap">
+          <input class="field-input" id="password-input" name="password" type="password"
+                 placeholder="Sua senha" autocomplete="current-password" aria-label="Senha">
+          <button type="button" class="eye-button" id="password-eye"
+                  title="Mostrar a senha" aria-label="Mostrar a senha">
+            <svg class="icon eye-icon" aria-hidden="true"><use id="eye-icon-use" href="#i-eye"></use></svg>
+          </button>
+        </div>
+
+        <p class="inline-error" id="login-error" role="alert" hidden></p>
+
+        <button type="submit" class="primary-button" id="login-button">Entrar</button>
+
+        <div class="settings-row">
+          <button type="button" class="ghost-button" id="login-settings-button">Configurações</button>
+        </div>
+
+        <p class="auth-note">A URL é usada na próxima conexão. A porta é usada na criação dos hosts.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- Carregando (equivale a LoadingPage do Qt): entre o login e a casca. -->
+  <section class="loading-screen" id="screen-loading" aria-label="Conectando ao Zabbix" hidden>
+    <img class="loading-logo" src="../assets/app_icon.png" alt="" width="46" height="46">
+    <div class="spinner" id="loading-spinner" aria-hidden="true"></div>
+    <h2 class="loading-title">Conectando ao Zabbix</h2>
+    <p class="loading-server" id="loading-server"></p>
+    <p class="loading-caption">Autenticando e lendo grupos, templates e proxies…</p>
+    <p class="loading-hint" id="loading-hint"></p>
+  </section>
+
+  <div class="app-root" id="app-shell" hidden>
+    <!-- Barra lateral: marca, navegacao, estado da sessao e sair. -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="../assets/app_icon.png" alt="" width="32" height="32">
+        <div class="brand-names">
+          <span class="brand-name">Importador Zabbix</span>
+          <span class="brand-version" id="brand-version">v1.7.0</span>
+        </div>
+      </div>
+
+      <div class="nav-section">NAVEGAÇÃO</div>
+      <nav class="nav" id="nav" aria-label="Navegação principal">
+        <button type="button" class="nav-item is-active" data-page="dashboard" title="Ambiente, próximas ações e resumo da planilha">
+          <svg class="icon" aria-hidden="true"><use href="#i-dashboard"></use></svg>
+          <span>Visão geral</span>
+        </button>
+        <button type="button" class="nav-item" data-page="import" title="Planilha, revisão linha a linha e envio com relatório">
+          <svg class="icon" aria-hidden="true"><use href="#i-import"></use></svg>
+          <span>Importação</span>
+        </button>
+        <button type="button" class="nav-item" data-page="settings" title="Conexão, aparência e sessão">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+          <span>Configurações</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="connection-card" id="connection-card">
+        <div class="connection-line">
+          <span class="connection-dot" id="connection-dot"></span>
+          <span class="connection-title" id="connection-title">Desconectado</span>
+        </div>
+        <p class="connection-text" id="connection-text">Entre para começar</p>
+      </div>
+
+      <button type="button" class="ghost-button" id="logout-button" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+        <span>Sair</span>
+      </button>
+    </aside>
+
+    <!-- Coluna direita: cabecalho + paginas que mantem estado. -->
+    <div class="main-column">
+      <header class="app-header">
+        <div class="header-texts">
+          <span class="breadcrumb" id="page-breadcrumb">ZABBIX / AMBIENTE</span>
+          <h1 class="page-title" id="page-title">Visão geral</h1>
+          <p class="page-subtitle" id="page-subtitle">Ambiente, próximas ações e resumo da planilha.</p>
+        </div>
+        <span class="connection-badge" id="connection-badge">Sem conexão</span>
+        <button type="button" class="icon-button" id="refresh-button" title="Reler o ambiente do Zabbix" aria-label="Reler o ambiente do Zabbix" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+        </button>
+        <button type="button" class="icon-button" id="theme-button" title="Mudar para o tema claro" aria-label="Mudar para o tema claro">
+          <svg class="icon" aria-hidden="true"><use id="theme-icon-use" href="#i-sun"></use></svg>
+        </button>
+        <button type="button" class="avatar" id="avatar" title="Token sem usuário identificado" aria-label="Ver usuário da sessão">?</button>
+      </header>
+<main class="pages">
+        <!-- Paginas vazias por ora: o conteudo entra nas Etapas 2-3.
+             Cada pagina rola sozinha (ScrollPage no Qt) e mantem estado
+             porque nenhuma e destruida ao trocar de aba. -->
+        <section class="page is-active" data-page="dashboard" aria-label="Visão geral">
+          <div class="page-column">
+            <div class="banner" id="env-banner" data-kind="info">
+              <div>
+                <span class="banner-title">Conecte-se ao Zabbix</span>
+                <span class="banner-text">As ações desta página ficam disponíveis depois do login.</span>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat-tile"><span class="stat-label">CÂMERAS PRONTAS</span><span class="stat-value" id="stat-ready">—</span></div>
+              <div class="stat-tile"><span class="stat-label">COM ERRO</span><span class="stat-value" id="stat-errors">—</span></div>
+              <div class="stat-tile"><span class="stat-label">GRUPOS</span><span class="stat-value" id="stat-groups">—</span></div>
+              <div class="stat-tile"><span class="stat-label">TEMPLATES</span><span class="stat-value" id="stat-templates">—</span></div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">Próximo passo</h2>
+                <p class="card-subtitle">O fluxo padrão: baixar o modelo, escolher a planilha e importar com prévia.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="action-row">
+                <svg class="icon action-icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                <div class="action-texts">
+                  <span class="action-title">Baixar planilha modelo</span>
+                  <span class="action-text">Excel com as colunas e listas de exemplo.</span>
+                </div>
+                <button type="button" class="secondary-button" id="action-template-button">Baixar</button>
+              </div>
+              <div class="action-row">
+                <svg class="icon action-icon" aria-hidden="true"><use href="#i-file"></use></svg>
+                <div class="action-texts">
+                  <span class="action-title">Escolher planilha</span>
+                  <span class="action-text">Arquivo .xlsx ou .csv, uma linha por câmera.</span>
+                </div>
+                <button type="button" class="primary-button" id="action-choose-button">Escolher</button>
+              </div>
+              <div class="action-row">
+                <svg class="icon action-icon" aria-hidden="true"><use href="#i-import"></use></svg>
+                <div class="action-texts">
+                  <span class="action-title">Importar câmeras</span>
+                  <span class="action-text">Revisar linha a linha na Importação e enviar.</span>
+                </div>
+                <button type="button" class="primary-button" id="action-import-button">Importar</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">Ambiente</h2>
+                <p class="card-subtitle">O que a sessão atual enxerga no Zabbix.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="env-row"><span class="env-label">Servidor</span><span class="env-value" id="env-server">—</span></div>
+              <div class="env-row"><span class="env-label">Usuário</span><span class="env-value" id="env-user">—</span></div>
+              <div class="env-row"><span class="env-label">Proxy padrão</span><span class="env-value" id="env-proxy">—</span></div>
+              <div class="env-row"><span class="env-label">Porta da interface</span><span class="env-value" id="env-port">—</span></div>
+              <hr class="card-divider">
+              <button type="button" class="secondary-button button-with-icon" id="action-report-button">
+                <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg><span>Abrir pasta de relatórios</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" data-page="import" aria-label="Importação de câmeras" hidden>
+          <div class="page-column" id="import-page">
+            <!-- Stepper: estado inicial = demo carregada (Etapa 3). A Etapa 4
+                 dirige os estados a partir da planilha/sessao reais. -->
+            <ol class="stepper" id="stepper" aria-label="Etapas da importação">
+              <li class="step" data-state="done"><span class="step-dot">✓</span><span class="step-label">Planilha</span><span class="step-line is-done"></span></li>
+              <li class="step" data-state="done"><span class="step-dot">✓</span><span class="step-label">Opções</span><span class="step-line is-done"></span></li>
+              <li class="step" data-state="current"><span class="step-dot">3</span><span class="step-label">Revisão</span><span class="step-line"></span></li>
+              <li class="step" data-state="upcoming"><span class="step-dot">4</span><span class="step-label">Envio</span></li>
+            </ol>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">1. Planilha de câmeras</h2>
+                <p class="card-subtitle">Uma linha por câmera. O app lê, valida e mostra o plano abaixo.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="file-actions">
+                <button type="button" class="secondary-button button-with-icon" id="download-template-button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg><span>Baixar modelo</span>
+                </button>
+                <button type="button" class="primary-button button-with-icon" id="choose-file-button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg><span>Escolher planilha</span>
+                </button>
+              </div>
+              <p class="muted-text" id="file-label">Arquivo: cameras_exemplo.csv (6 linhas)</p>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">2. Opções de criação</h2>
+                <p class="card-subtitle">Prefixo e sufixo entram no nome; grupos e templates valem para todos.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="options-grid">
+                <div class="options-names">
+                  <label class="field-label" for="prefix-input">Prefixo (opcional):</label>
+                  <input class="field-input" id="prefix-input" type="text" placeholder="ex.: CAM - ">
+                  <label class="field-label" for="suffix-input">Sufixo (opcional):</label>
+                  <input class="field-input" id="suffix-input" type="text" placeholder="ex.: - v1">
+                </div>
+                <div class="options-selects">
+                  <div class="option-row">
+                    <label class="field-label option-label" for="group-select-button">Grupos:
+                      <span class="help-icon" title="Marque um ou mais grupos - o host será adicionado a todos." tabindex="0" role="img" aria-label="Marque um ou mais grupos - o host será adicionado a todos."><svg class="icon help-svg" aria-hidden="true"><use href="#i-info"></use></svg></span>
+                    </label>
+                    <div class="multiselect" data-multiselect="groups">
+                      <button type="button" class="multiselect-button" id="group-select-button" aria-haspopup="true" aria-expanded="false">
+                        <span class="multiselect-text">CFTV - Matriz</span>
+                        <svg class="icon multiselect-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                      </button>
+                      <div class="multiselect-panel" hidden>
+                        <label class="multiselect-option"><input type="checkbox" value="10" checked><span>CFTV - Matriz</span></label>
+                        <label class="multiselect-option"><input type="checkbox" value="11"><span>CFTV - Filiais</span></label>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="option-row">
+                    <label class="field-label option-label" for="template-select-button">Templates:
+                      <span class="help-icon" title="Marque um ou mais templates - todos serão vinculados ao host." tabindex="0" role="img" aria-label="Marque um ou mais templates - todos serão vinculados ao host."><svg class="icon help-svg" aria-hidden="true"><use href="#i-info"></use></svg></span>
+                    </label>
+                    <div class="multiselect" data-multiselect="templates">
+                      <button type="button" class="multiselect-button" id="template-select-button" aria-haspopup="true" aria-expanded="false">
+                        <span class="multiselect-text">Template ICMP Ping</span>
+                        <svg class="icon multiselect-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                      </button>
+                      <div class="multiselect-panel" hidden>
+                        <label class="multiselect-option"><input type="checkbox" value="30" checked><span>Template ICMP Ping</span></label>
+                        <label class="multiselect-option"><input type="checkbox" value="31"><span>Template Module Generic</span></label>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="option-row">
+                    <label class="field-label option-label" for="proxy-select">Proxy:</label>
+                    <select class="field-input select-input" id="proxy-select">
+                      <option value="" selected>Sem proxy</option>
+                      <option value="20">Proxy - Unidade SP</option>
+                      <option value="21">Proxy - Unidade RJ</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <p class="muted-text small-text">Os nomes são normalizados (sem acentos ou caracteres inválidos) e os duplicados após a normalização são bloqueados na validação. Grupos e templates aceitam múltipla seleção (marque os checkbox).</p>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">3. Revisão linha a linha</h2>
+                <p class="card-subtitle">Busque, ordene pelo cabeçalho e corrija a planilha se houver erro.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="preview-toolbar">
+                <div class="search-wrap">
+                  <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                  <input class="field-input search-input" id="preview-search" type="search" placeholder="Buscar por nome, IP ou situação..." aria-label="Buscar por nome, IP ou situação">
+                </div>
+                <span class="counter-text" id="preview-counter">6 linhas</span>
+              </div>
+              <p class="muted-text" id="preview-summary">Linhas válidas: 6 | ignoradas: 0 | total a importar: 6</p>
+              <div class="table-wrap">
+                <table class="preview-table" id="preview-table">
+                  <thead>
+                    <tr>
+                      <th><button type="button" class="th-button" data-sort="0">Linha <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="1">Nome (original) <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="2">Nome final no Zabbix <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="3">IP <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="4">MAC <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="5">Fabricante <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="6">Modelo <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="7">Etiqueta <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="8">Descrição <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="9">Unidade <span class="sort-ind"></span></button></th>
+                      <th><button type="button" class="th-button" data-sort="10">Situacao <span class="sort-ind"></span></button></th>
+                    </tr>
+                  </thead>
+                  <tbody id="preview-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">4. Envio</h2>
+                <p class="card-subtitle">Só libera quando tudo está válido.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="send-row">
+                <div class="progress-wrap" id="progress-wrap" hidden>
+                  <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+                  <span class="progress-text" id="progress-text"></span>
+                </div>
+                <button type="button" class="secondary-button" id="cancel-import-button" hidden>Cancelar</button>
+                <button type="button" class="primary-button button-with-icon" id="import-button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-import"></use></svg><span id="import-button-text">Importar 6 câmeras</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="page" data-page="settings" aria-label="Configurações" hidden>
+          <div class="page-column page-column-narrow">
+            <div class="card">
+              <div class="section-header section-header-row">
+                <div>
+                  <h2 class="card-title">Conexão</h2>
+                  <p class="card-subtitle">Servidor e porta usados pelo app.</p>
+                </div>
+                <button type="button" class="ghost-button" id="settings-refresh-button">Atualizar listas</button>
+              </div>
+              <hr class="card-divider">
+              <div class="settings-form-grid">
+                <label class="field-label" for="settings-page-url">URL do Zabbix:</label>
+                <input class="field-input" id="settings-page-url" type="text" autocomplete="off">
+                <label class="field-label" for="settings-page-port">Porta da interface:</label>
+                <input class="field-input" id="settings-page-port" type="number" min="1" max="65535" step="1">
+              </div>
+              <p class="muted-text">A URL é usada na próxima conexão. A porta é usada na criação dos hosts.</p>
+              <button type="button" class="primary-button settings-save" id="settings-save-button">Salvar conexão</button>
+              <div class="session-status-row">
+                <span class="env-label">Status</span>
+                <span class="status-pill" id="session-badge" data-kind="neutral">Desconectado</span>
+              </div>
+              <p class="auth-note" id="session-user-label">—</p>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">Aparência</h2>
+                <p class="card-subtitle">O tema vale para todas as telas e é lembrado.</p>
+              </div>
+              <hr class="card-divider">
+              <div class="theme-row">
+                <span class="env-label">Tema da interface</span>
+                <div class="segmented" role="group" aria-label="Tema da interface">
+                  <button type="button" class="segment" id="theme-dark-button" aria-pressed="true">Escuro</button>
+                  <button type="button" class="segment" id="theme-light-button" aria-pressed="false">Claro</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2 class="card-title">Sessão</h2>
+                <p class="card-subtitle">Encerra a sessão atual e volta ao login.</p>
+              </div>
+              <hr class="card-divider">
+              <button type="button" class="danger-button" id="settings-logout-button">Encerrar sessão</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Configurações (equivale ao SettingsDialog do Qt, sem sessão ativa):
+       URL do Zabbix e porta da interface. -->
+  <div class="modal-overlay" id="settings-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <h2 class="modal-title" id="settings-title">Configurações</h2>
+      <form id="settings-form" novalidate>
+        <label class="field-label" for="settings-url">URL do Zabbix:</label>
+        <input class="field-input" id="settings-url" name="url" type="text" placeholder="https://servidor-zabbix" autocomplete="off">
+        <label class="field-label" for="settings-port">Porta da interface:</label>
+        <input class="field-input" id="settings-port" name="port" type="number" min="1" max="65535" step="1">
+        <p class="auth-note">A URL é usada na próxima conexão. A porta é usada na criação dos hosts.</p>
+        <p class="inline-error" id="settings-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="settings-cancel">Cancelar</button>
+          <button type="submit" class="primary-button">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toasts (canto superior direito, como o ToastManager do Qt). -->
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Modal generico de dialogo vindo do Python (info/confirmacao). -->
+  <div class="modal-overlay" id="app-modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
+      <h2 class="modal-title" id="app-modal-title"></h2>
+      <p class="modal-message" id="app-modal-message"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="app-modal-cancel" hidden>Cancelar</button>
+        <button type="button" class="primary-button" id="app-modal-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

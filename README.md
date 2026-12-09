@@ -68,8 +68,8 @@ portatil*, mais abaixo.
 | ![Tela de login, com usuario e senha do Zabbix](docs/screenshots/login.png) | ![Preview da planilha validada, com grupos, templates e proxy selecionados](docs/screenshots/planilha.png) | ![Barra de progresso e botao de cancelar durante a importacao](docs/screenshots/importacao.png) |
 
 Os prints sao gerados por um utilitario de desenvolvimento
-(`tools/screenshots.py`), rodando o app sem abrir janela, e usam apenas dados
-ficticios.
+(`tools/screenshots.py`), que abre o app web, reproduz os estados via
+eventos e captura a janela, usando apenas dados ficticios.
 
 ## Como usar
 
@@ -245,7 +245,7 @@ Nada de credencial fica salva em disco:
 
 - **Usuario e senha** sao pedidos na tela de login e nao vao para nenhum
   arquivo. A senha e apagada do campo quando a conexao da certo.
-- **Token** do `user.login` fica so na memoria do processo (no `SessionWorker`),
+- **Token** do `user.login` fica so na memoria do processo (na `WebSession`),
   nunca em disco, e some quando a sessao termina ou o app fecha.
 - O `user.logout` nao e chamado; o token expira pelo timeout de sessao do
   Zabbix.
@@ -258,10 +258,10 @@ O principio e o mesmo dos projetos irmaos: **a interface pede, o worker executa.
 Nenhuma tela fala com a rede.
 
 ```
-app/main_window.py  (UI - thread principal)
-     |  emite sinais do Qt
+app/web/  (frontend HTML/CSS/JS na janela pywebview)
+     |  window.pywebview.api.*  (chamadas) / window.App.emit (eventos)
      v
-app/session.py - SessionWorker  (QObject em QThread propria)
+app/web_bridge.py - Api + WebSession  (threads proprias, sem Qt)
      |  dono de um unico ZabbixApiClient e do token
      v
 zabbix_importer.py - core (ZabbixApiClient: user.login + host.create)
@@ -274,11 +274,11 @@ zabbix_importer.py - core (ZabbixApiClient: user.login + host.create)
 - `zabbix_importer.py` concentra a regra de negocio: cliente JSON-RPC,
   normalizacao de nomes, montagem dos parametros do `host.create`, classificacao
   de erro e escrita dos relatorios. E o core unico do projeto.
-- `app/main_window.py` nunca chama a rede: emite sinais do Qt e reage a sinais de
-  volta. E o que mantem a janela respondendo.
-- `app/session.py` tem o `SessionWorker`, um `QObject` movido para uma `QThread`
-  com `moveToThread`. Login, busca das listas e importacao rodam nessa thread, e
-  o Qt entrega os resultados por conexao enfileirada.
+- O frontend (`app/web/`) nunca chama a rede: chama a `Api` da ponte e reage
+  aos eventos de volta. E o que mantem a janela respondendo.
+- `app/web_bridge.py` tem a `WebSession`, que roda login, busca das listas e
+  importacao em threads proprias e entrega os resultados por
+  `window.App.emit` (com fila ate o JS ficar pronto).
 - `app/spreadsheet.py` e puro de proposito: le e valida a planilha sem tocar na
   rede, o que o torna testavel offline. Ele usa o core para normalizar nomes e
   casar cabecalhos, nunca o cliente.
@@ -294,7 +294,7 @@ zabbix_importer.py - core (ZabbixApiClient: user.login + host.create)
 python -m unittest discover -s tests
 ```
 
- sao **120 testes**, apenas com a stdlib (`unittest`), e rodam **sem rede nem
+ sao **126 testes**, apenas com a stdlib (`unittest`), e rodam **sem rede nem
 Zabbix**. Cobrem a normalizacao de nomes, o payload do `host.create`
 (`status`, `inventory_mode`, `main` da interface, inventario, tags, descricao),
 a classificacao de erro da API (host existente e falta de permissao), o login e
@@ -402,7 +402,7 @@ Resolvido por `app/paths.py`.
   preview com validacao linha a linha, normalizacao e bloqueio de duplicados,
   pre-consulta de hosts existentes, importacao com progresso e cancelamento por
   linha, relatorios em log/JSON/CSV, consolidacao de execucoes, instalador Inno
-  Setup e portatil, e CI rodando os 120 testes.
+  Setup e portatil, e CI rodando os 126 testes.
 - **Fora do escopo, por decisao de projeto:** envio em lote com `host.massadd` e
   retomada automatica de linha com erro.
 
@@ -412,16 +412,15 @@ Resolvido por `app/paths.py`.
 | --- | --- |
 | `zabbix_importer.py` | Core: cliente JSON-RPC (`user.login`, listagens, `host.get`, `host.create`), normalizacao de nomes, montagem do host, classificacao de erro e escrita dos relatorios. |
 | `consolidate.py` | Consolida os relatorios JSON de varias execucoes (prefixos atual e legado) em um resumo. |
-| `run_app.py` | Ponto de entrada do executavel (usado pelo PyInstaller). Equivale a `python -m app.main`. |
-| `app/` | Codigo da interface grafica (modulos abaixo). |
-| `app/main.py` | Ponto de entrada do app: `QApplication`, fonte Inter, paleta e janela. |
-| `app/main_window.py` | Janela com as telas de login e de importacao. |
-| `app/session.py` | `SessionWorker`: thread unica que detem a sessao (e o token) com o Zabbix. |
+| `run_app.py` | Ponto de entrada do executavel (usado pelo PyInstaller). Equivale a `python -m app.web_main`. |
+| `app/` | Codigo da interface (modulos abaixo) e do frontend web. |
+| `app/web_main.py` | Entrada do app: servidor HTTP local efemero + janela pywebview. |
+| `app/web_bridge.py` | Ponte JS<->Python (`Api`) e `WebSession`: threads que detem a sessao (e o token) com o Zabbix. |
+| `app/web/` | Frontend HTML/CSS/JS (sem build): telas, temas, toasts e tabela. |
 | `app/spreadsheet.py` | Leitura e validacao de `.xlsx`/`.csv` e geracao do modelo. |
-| `app/toast.py` | Notificacoes nao invasivas no canto superior direito. |
 | `app/paths.py` | Caminhos no codigo-fonte e no `.exe` (assets e pastas gravaveis). |
 | `app/assets/` | Icone do app e fonte Inter (`assets/fonts/`). |
-| `tests/` | Testes automatizados (`unittest`), sem rede: `test_importer.py`, `test_spreadsheet.py`, `test_paths.py`, `test_toast.py` e `test_credentials.py`. |
+| `tests/` | Testes automatizados (`unittest`), sem rede: `test_importer.py`, `test_spreadsheet.py`, `test_paths.py`, `test_toast.py`, `test_web_bridge.py` e `test_credentials.py`. |
 | `tools/screenshots.py` | Utilitario de desenvolvimento que gera as telas deste README. |
 | `docs/screenshots/` | As imagens usadas neste README. |
 | `ImportadorZabbix.spec` | Configuracao do build do PyInstaller. |
@@ -438,11 +437,12 @@ Resolvido por `app/paths.py`.
 
 ```powershell
 pip install -r requirements.txt
-python -m app.main
+python -m app.web_main
 ```
 
-Dependencias de execucao: `openpyxl`, `requests` e `PySide6`
-(`requirements.txt`, com versao fixada).
+Dependencias de execucao: `openpyxl`, `requests` e `pywebview`
+(`requirements.txt`, com versao fixada). A janela usa o runtime WebView2,
+pre-instalado no Windows 10/11.
 
 Para o lint (o CI roda exatamente este comando):
 
