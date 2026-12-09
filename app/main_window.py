@@ -42,7 +42,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import zabbix_importer as core  # noqa: E402
-from app import preferences, theme as theme_mod  # noqa: E402
+from app import preferences  # noqa: E402
+from app import theme as theme_mod  # noqa: E402
 from app.pages.loading_page import LoadingPage  # noqa: E402
 from app.pages.login_page import LoginPage  # noqa: E402
 from app.session import ImportOptions, SessionWorker  # noqa: E402

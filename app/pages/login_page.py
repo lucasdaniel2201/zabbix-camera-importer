@@ -7,7 +7,7 @@ editavel aqui (ele mora nas Configuracoes).
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QAction, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from app import theme as theme_mod
 from app.paths import resource_path
 from app.ui import icons
-from app.ui.components import WrappedLabel, primary_button
+from app.ui.components import primary_button
 from app.ui.tokens import GAP_LG, GAP_MD, GAP_SM
 
 FEATURES: tuple[tuple[str, str, str], ...] = (

@@ -18,6 +18,12 @@ cameras_normalized.csv
 build/
 dist/
 
+# Restos temporarios do pip (surgem na raiz quando o TEMP nao esta acessivel)
+pip-build-tracker-*/
+pip-ephem-wheel-cache-*/
+pip-install-*/
+pip-target-*/
+
 # Estado da ferramenta Command Code (config local / historico de comandos)
 .commandcode/
 
