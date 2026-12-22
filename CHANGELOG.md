@@ -5,6 +5,18 @@ Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 O formato é baseado no [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/),
 e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.7.1] - 2026-12-22
+
+### Corrigido
+
+- **Botoes "Baixar modelo" e "Escolher planilha" nao abriam o dialogo
+  nativo.** O `file_types` era passado em tuplas estilo tkinter, e o
+  pywebview 6.2.1 espera strings `"Descricao (*.ext;*.ext2)"`: levantava
+  `TypeError` antes de abrir a janela e a falha morria em silencio na
+  thread da API. Os filtros agora usam o formato do pywebview e os
+  dialogos sao abertos na thread de UI (`_create_file_dialog`, via
+  `Invoke`), com teste de regressao em `tests/test_web_bridge.py`.
+
 ## [1.7.0] - 2026-12-09
 
 ### Alterado
@@ -156,6 +168,7 @@ e este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   Setup), com opção portátil.
 - Suíte de 102 testes com `unittest` (apenas stdlib), sem rede.
 
+[1.7.1]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lucasdaniel2201/zabbix-camera-importer/compare/v1.0.1...v1.5.0

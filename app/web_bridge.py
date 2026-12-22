@@ -41,13 +41,40 @@ from app.spreadsheet import (  # noqa: E402
 # Espelhos de main_window.py (Qt) ate o corte definitivo da Etapa 6.
 DEFAULT_URL = "https://howbe.clouditservice.com.br"
 DEFAULT_PORT = core.DEFAULT_PORT
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 SLOW_HINT_MS = 6000
 
 
 def report_dir_path() -> Path:
     """Pasta de relatorios (ao lado do .exe quando empacotado)."""
     return output_dir("reports")
+
+
+def _create_file_dialog(window, dialog_type: int, **kwargs):
+    """Abre o dialogo nativo na thread de UI do pywebview (WinForms).
+
+    No backend WinForms, `create_file_dialog` chama `ShowDialog(owner)` na
+    thread chamadora. As chamadas JS chegam por threads do js_api (fora da
+    thread de UI/STA), e ai o dialogo nao abre - falha silenciosa: o
+    pywebview engole a excecao e devolve None. Marshalar via `Invoke` do
+    controle nativo executa o dialogo na thread de UI, como o proprio
+    pywebview faz para as demais operacoes de janela. Sem `Invoke`
+    (testes/outras plataformas), chama direto.
+    """
+    native = getattr(window, "native", None)
+    invoke = getattr(native, "Invoke", None) if native is not None else None
+    if invoke is None:
+        return window.create_file_dialog(dialog_type, **kwargs)
+    import clr  # noqa: F401 - inicializa o pythonnet (System.Func/Type)
+    from System import Func, Type
+
+    box: list = []
+
+    def _call() -> None:
+        box.append(window.create_file_dialog(dialog_type, **kwargs))
+
+    invoke(Func[Type](_call))
+    return box[0] if box else None
 
 
 class EventSink:
@@ -558,11 +585,12 @@ class WebSession:
     def download_template(self, window) -> None:
         if window is None:
             return
-        selected = window.create_file_dialog(
+        selected = _create_file_dialog(
+            window,
             webview.SAVE_DIALOG,
             save_filename="modelo_cameras.xlsx",
             directory=str(Path.home()),
-            file_types=(("Excel (*.xlsx)", "*.xlsx"),),
+            file_types=("Excel (*.xlsx)",),
         )
         if not selected:
             return
@@ -630,13 +658,14 @@ class Api:
     def pick_file(self) -> dict:
         if self.window is None:
             return {"ok": False}
-        selected = self.window.create_file_dialog(
+        selected = _create_file_dialog(
+            self.window,
             webview.OPEN_DIALOG,
             directory=str(Path.home()),
             file_types=(
-                ("Planilhas (*.xlsx *.csv)", "*.xlsx;*.csv"),
-                ("Excel (*.xlsx)", "*.xlsx"),
-                ("CSV (*.csv)", "*.csv"),
+                "Planilhas (*.xlsx;*.csv)",
+                "Excel (*.xlsx)",
+                "CSV (*.csv)",
             ),
         )
         if not selected:

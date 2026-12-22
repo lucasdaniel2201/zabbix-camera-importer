@@ -8,7 +8,7 @@
 ; relatorios continuam sendo salvos ao lado do executavel.
 
 #define AppName "Importador Zabbix"
-#define AppVersion "1.7.0"
+#define AppVersion "1.7.1"
 #define AppPublisher "L&K Tecnologia"
 #define AppExeName "ImportadorZabbix.exe"
 #define SourceExe "dist\ImportadorZabbix.exe"

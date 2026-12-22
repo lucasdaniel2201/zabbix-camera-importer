@@ -120,6 +120,14 @@ historico anterior a migracao continuar contando.
 
 - **`beautifulsoup4` foi removido do `requirements.txt`.** Existia so para raspar
   o token CSRF do frontend web. Nao reintroduzir: o transporte agora e JSON-RPC.
+- **Dialogos de arquivo do pywebview tem duas pegadinhas.** `file_types` e
+  tupla de strings `"Descricao (*.ext;*.ext2)"` (formato do `parse_file_type`
+  do pywebview), nao tuplas `(descricao, filtro)` estilo tkinter - com tuplas
+  o pywebview levanta `TypeError` antes de abrir e os botoes Baixar/Escolher
+  parecem mortos. E o dialogo precisa abrir na thread de UI:
+  `_create_file_dialog` em `app/web_bridge.py` marshala via `Invoke` do
+  controle nativo, porque as chamadas JS chegam por threads do js_api.
+  Teste em `tests/test_web_bridge.py::TestDialogosNaThreadDeUI`.
 - **Ao editar o `.spec`, nao excluir modulos stdlib usados por dependencias.**
   `email` (requests/urllib3) e `xml` (openpyxl) ja quebraram o executavel quando
   foram excluidos. Sem Qt: o `.exe` usa o WebView2 do Windows e fica em ~14 MB.

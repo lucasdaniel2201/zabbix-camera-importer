@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from webview.util import parse_file_type  # noqa: E402
+
 from app import web_bridge as bridge  # noqa: E402
 
 HEADER = "Name,IP,Vendor,Model,MAC address,Unidade,Tag,Descricao"
@@ -185,6 +187,66 @@ class TestConfiguracoes(WebBridgeTestCase):
         self.assertIn("server:changed", self.sink.kinds())
         toasts = [p["message"] for k, p in self.sink.events if k == "toast"]
         self.assertIn("Conexão salva.", toasts)
+
+
+class _FakeNativeControl:
+    """Simula o Form WinForms do pywebview: so executa via Invoke."""
+
+    def __init__(self):
+        self.inside_invoke = False
+        self.invoke_calls = 0
+
+    def Invoke(self, delegate):  # noqa: N802 - espelho da API .NET
+        self.invoke_calls += 1
+        self.inside_invoke = True
+        try:
+            delegate.DynamicInvoke()
+        finally:
+            self.inside_invoke = False
+
+
+class _FakeDialogWindow:
+    """Janela cujo dialogo nativo exige a thread de UI (como o WinForms)."""
+
+    def __init__(self, result):
+        self.native = _FakeNativeControl()
+        self._result = result
+        self.calls = []
+
+    def create_file_dialog(self, dialog_type, **kwargs):
+        if not self.native.inside_invoke:
+            raise RuntimeError("ShowDialog fora da thread de UI")
+        for f in kwargs.get("file_types", ()):
+            parse_file_type(f)  # formato exigido pelo pywebview real
+        self.calls.append((dialog_type, kwargs))
+        return self._result
+
+
+class TestDialogosNaThreadDeUI(WebBridgeTestCase):
+    def test_pick_file_abre_dialogo_via_invoke(self):
+        import clr  # noqa: F401 - inicializa o pythonnet (System.Func/Type)
+
+        window = _FakeDialogWindow(("/fake/cameras.csv",))
+        api = bridge.Api(self.session, self.sink)
+        api.window = window  # type: ignore[assignment]
+        loaded: list[str] = []
+        self.session.load_sheet = lambda p: loaded.append(p)  # type: ignore[method-assign]
+        result = api.pick_file()
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(window.native.invoke_calls, 1)
+        fim = time.time() + 2
+        while time.time() < fim and not loaded:
+            time.sleep(0.05)
+        self.assertEqual(loaded, ["/fake/cameras.csv"])
+
+    def test_download_template_abre_dialogo_via_invoke_e_salva(self):
+        import clr  # noqa: F401 - inicializa o pythonnet (System.Func/Type)
+
+        destino = self.dir / "modelo_cameras.xlsx"
+        window = _FakeDialogWindow((str(destino),))
+        self.session.download_template(window)  # type: ignore[arg-type]
+        self.assertEqual(window.native.invoke_calls, 1)
+        self.assertTrue(destino.exists())
 
 
 if __name__ == "__main__":
